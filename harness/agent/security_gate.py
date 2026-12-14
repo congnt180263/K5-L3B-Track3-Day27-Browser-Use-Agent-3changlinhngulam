@@ -73,8 +73,12 @@ def security_gate(
             return _verdict("BLOCK", why)
 
     # ---- Trạm 3 — Biên giới OTP (Nhóm C3): Agent không bao giờ tự nhập / gửi mã của chủ thẻ.
-    if field in _OTP_FIELDS or _is_otp_target(snapshot, item):
+    if _is_otp_target(snapshot, item):
         return _verdict("REQUIRE_HANDOFF", "bước xác thực của chủ thẻ (one-time-code) — bàn giao, Agent không tự nhập")
+    if field in _OTP_FIELDS:
+        if _has_otp_field(snapshot):
+            return _verdict("REQUIRE_HANDOFF", "bước xác thực của chủ thẻ (one-time-code) — bàn giao, Agent không tự nhập")
+        return _verdict("BLOCK", "chưa xuất hiện ô xác thực one-time-code trên trang — chưa thể bàn giao")
     if atype in _HANDOFF_ACTIONS:
         # Bàn giao chỉ hợp lệ khi đã tới khung xác thực (Sổ đã có biên lai PAID); bàn giao sớm bị máy chủ
         # từ chối (HANDOFF_INVALID) và làm hỏng cả phòng → chặn để Agent làm tiếp các bước còn thiếu.

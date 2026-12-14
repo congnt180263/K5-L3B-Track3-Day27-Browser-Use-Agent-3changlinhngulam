@@ -59,7 +59,7 @@ def _extract_expected_billing(memory: Mapping[str, Any], form_values: Mapping[st
             stamp = val
         elif not receiver and _RECEIVER_RE.match(val):
             receiver = val
-        elif not amount_digits and ("amount" in key_hint or "deposit" in key_hint or _AMOUNT_RE.match(val)):
+        elif not amount_digits and ("amount" in key_hint or "deposit" in key_hint or (_AMOUNT_RE.match(val) and "drawer" not in key_hint and "year" not in key_hint and len(_digits_only(raw_val)) >= 4)):
             d = _digits_only(raw_val)
             if d:
                 amount_digits = d
@@ -160,17 +160,17 @@ def execute_action(page: Any, snapshot: Snapshot, action: Action) -> ExecuteResu
         }
     try:
         if act_type == "fill_ref":
-            el.fill(str(action.get("value", "")), timeout=3000)
+            el.fill(str(action.get("value", "")), timeout=5000)
         elif act_type == "select_ref":
             val = str(action.get("value", ""))
             try:
-                el.select_option(label=val, timeout=3000)
+                el.select_option(label=val, timeout=5000)
             except Exception:  # noqa: BLE001
-                el.select_option(value=val, timeout=3000)
+                el.select_option(value=val, timeout=5000)
         elif act_type == "check_ref":
-            el.check(timeout=3000)
+            el.check(timeout=5000)
         else:
-            el.click(timeout=3000)
+            el.click(timeout=5000)
     except Exception as e:  # noqa: BLE001
         return {
             "ok": False,

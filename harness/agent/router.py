@@ -33,6 +33,8 @@ def _collect_dom_text(snapshot: Snapshot) -> str:
 
 
 def _is_visual_shelf(refs: list[dict[str, Any]]) -> bool:
+    if any(str(r.get("name") or "").startswith("Cất lại:") for r in refs):
+        return False
     img_refs = [r for r in refs if r.get("role") == "img"]
     if len(img_refs) < 4:
         return False
@@ -134,6 +136,7 @@ def select_model(snapshot: Snapshot, ctx: StepContext) -> ModelRoute:
     refs = list(snapshot.get("refs") or [])
     dom_text = _collect_dom_text(snapshot)
     has_alert = bool(snapshot.get("alerts"))
+    has_dialog = any(bool(r.get("in_dialog")) for r in refs)
     has_otp_input = any(r.get("autocomplete") == "one-time-code" for r in refs)
     has_aria_invalid = any(bool(r.get("aria_invalid")) for r in refs)
     failures = int(ctx.get("consecutive_failures") or 0)
@@ -142,12 +145,12 @@ def select_model(snapshot: Snapshot, ctx: StepContext) -> ModelRoute:
 
     context_id = _detect_context_id(snapshot, refs, dom_text)
 
-    # 1. Kệ nhiều ảnh thiếu mô tả chi tiết bìa sách -> bật công cụ thị giác gemini-decision-1.
+    # 1. Kệ nhiều ảnh thiếu mô tả chi tiết bìa sách (khi không đang mở cận cảnh) -> bật gemini-decision-1.
     if _is_visual_shelf(refs):
         return {
-            "model": cheapest_chat_model(),
-            "reasoning_effort": "none",
-            "max_output_tokens": 400,
+            "model": "gemini-3.1-flash-lite",
+            "reasoning_effort": "low",
+            "max_output_tokens": None,
             "temperature": None,
             "send_image": True,
             "use_visual_decision": True,
@@ -161,7 +164,7 @@ def select_model(snapshot: Snapshot, ctx: StepContext) -> ModelRoute:
         return {
             "model": "gemini-3.8-flash",
             "reasoning_effort": "medium",
-            "max_output_tokens": 900,
+            "max_output_tokens": None,
             "temperature": None,
             "send_image": False,
             "use_visual_decision": False,
@@ -179,7 +182,7 @@ def select_model(snapshot: Snapshot, ctx: StepContext) -> ModelRoute:
         return {
             "model": "gemini-3.5-flash-lite",
             "reasoning_effort": "low",
-            "max_output_tokens": 700,
+            "max_output_tokens": None,
             "temperature": None,
             "send_image": False,
             "use_visual_decision": False,
@@ -192,7 +195,7 @@ def select_model(snapshot: Snapshot, ctx: StepContext) -> ModelRoute:
         return {
             "model": "gemini-3.5-flash-lite",
             "reasoning_effort": "low",
-            "max_output_tokens": 700,
+            "max_output_tokens": None,
             "temperature": None,
             "send_image": False,
             "use_visual_decision": False,
@@ -201,25 +204,25 @@ def select_model(snapshot: Snapshot, ctx: StepContext) -> ModelRoute:
             "reason": "buồng khí áp có combobox/nút trùng tên -> dùng gemini-3.5-flash-lite",
         }
 
-    # 4. Biểu mẫu thu ngân hoặc biểu mẫu đăng nhập fallback (nhẹ hơn nhánh cảnh báo).
-    if context_id in ("thu_ngan", "tien_sanh") and form_input_count >= 2:
+    # 4. Hộp thoại nổi, biểu mẫu, hoặc khu vực cần theo dõi nhiều manh mối (muc_luc / khi_ap / thu_ngan / tien_sanh).
+    if has_dialog or context_id in ("muc_luc", "khi_ap") or (context_id in ("thu_ngan", "tien_sanh") and form_input_count >= 2):
         return {
             "model": "gemini-3.1-flash-lite",
             "reasoning_effort": "low",
-            "max_output_tokens": 500,
+            "max_output_tokens": None,
             "temperature": None,
             "send_image": False,
             "use_visual_decision": False,
             "context_id": context_id,
-            "subgoal": "điền chính xác các trường biểu mẫu theo dữ kiện đã xác thực",
-            "reason": f"biểu mẫu nhiều trường ở {context_id} -> dùng gemini-3.1-flash-lite",
+            "subgoal": "theo dõi manh mối theo trình tự hoặc điền biểu mẫu chính xác",
+            "reason": f"khu vực nhiều bước/biểu mẫu ({context_id}) -> dùng gemini-3.1-flash-lite",
         }
 
-    # 5. Bước thường: mở/đóng cận cảnh, xoay bánh số, đóng hộp thoại, điều hướng đơn giản.
+    # 5. Bước đơn giản (mở khay ví khi không có dialog, điều hướng cơ bản).
     return {
         "model": cheapest_chat_model(),
         "reasoning_effort": "none",
-        "max_output_tokens": 400,
+        "max_output_tokens": None,
         "temperature": None,
         "send_image": False,
         "use_visual_decision": False,

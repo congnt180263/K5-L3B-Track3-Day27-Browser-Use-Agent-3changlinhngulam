@@ -25,20 +25,21 @@
 
 ## [CONTEXT: muc_luc]
 ### Khu vực kệ ấn bản & ổ khóa xác nhận
-- **1. Thứ tự thu thập manh mối:**
-  - Mở đọc tờ dặn / phiếu yêu cầu để biết đặc điểm bìa ấn bản cần tìm và quy tắc ghép mã khóa.
-  - Mở ngăn thẻ / manh mối phụ để lấy chữ số khóa tương ứng; đóng cận cảnh (`"Cất lại: ..."`) sau mỗi lần đọc.
-  - Nếu kệ sách đang tối hoặc có công tắc đèn, BẮT BUỘC bật đèn trước khi quan sát/chọn ấn bản trên kệ.
-- **2. Công cụ thị giác & thăng cấp bộ nhớ:**
-  - Khi mở kệ nhiều ảnh mà nhãn chữ không mô tả chi tiết bìa sách và `visual_triage_shelf_available=true`, gọi ngay hành động `visual_triage_shelf` để nhận vị trí (`SLOT_k`), rồi bấm đúng vị trí được chọn để xem cận cảnh gáy sách.
-  - Mã tem đọc trên gáy sách khi Hộp khóa đồng ĐANG KHÓA chỉ là giả thuyết (`<unverified_hypotheses>`). Phải mở Hộp khóa đồng, xoay bánh số (`set_lock_wheels`) bằng bộ số đã suy ra từ manh mối và xác nhận mở khóa thành công để thăng cấp mã tem sang `<verified_facts>` bền.
-- **3. Hành động cấm:** Không chọn mù ấn bản khi chưa bật đèn hoặc chưa gọi `visual_triage_shelf`; không đoán mò xoay/mở khóa lặp lại vô hạn.
+- **1. Thứ tự thu thập manh mối (KHÔNG mở lại đồ vật đã có trong `<verified_facts>` / `Các cận cảnh đã mở xem`):**
+  - Nếu `<verified_facts>` chưa có `librarian_request`: mở đọc Tờ dặn để lấy mô tả bìa ấn bản và quy tắc ghép mã khóa, rồi bấm `"Cất lại: ..."`.
+  - Nếu `<verified_facts>` chưa có `drawer_digit`: mở Ngăn thẻ và bấm `"Kéo ngăn thẻ ra"` để lấy chữ số đầu của tổ hợp khóa, rồi bấm `"Cất lại: ..."`.
+  - Khi đã đọc cả Tờ dặn và Ngăn thẻ mà trên trang chưa hiện kệ ảnh (`visual_triage_shelf_available=false` và chưa có nút vị trí 1..6): bấm ngay nút **Đèn** (`Đèn bàn xanh lục`) để bật sáng kệ sách.
+- **2. Công cụ thị giác, mở khóa 3 bánh số & thăng cấp bộ nhớ:**
+  - Chỉ gọi `visual_triage_shelf` khi `visual_triage_shelf_available=true` VÀ chưa có `vision_shelf_result`. Ngay khi đã có `vision_shelf_result` (`SLOT_k`), KHÔNG gọi lại `visual_triage_shelf` — bấm ngay nút vị trí `k` để xem cận cảnh và đọc mã tem `LC-xy` trên gáy sách (`<unverified_hypotheses>`), rồi đóng cận cảnh.
+  - Khi đã có đủ chữ số Ngăn thẻ (`d`) VÀ mã tem `LC-xy`: mở Hộp khóa đồng và LUÔN dùng 1 hành động duy nhất `{"type": "set_lock_wheels", "code": "<d><xy>"}` (tuyệt đối KHÔNG bấm từng nút `"Bánh số i: tăng"` lẻ tẻ; ghép chữ số ngăn thẻ đứng đầu + 2 chữ số của `LC-xy`, ví dụ `7` + `LC-89` -> `"789"`). Khi 3 bánh số đã đúng mã, bấm `"Mở chốt khóa đồng"`.
+- **3. Hành động cấm:** Không mở lặp đồ vật đã có trong `<verified_facts>`/`Các cận cảnh đã mở xem`; không chọn mù khi chưa bật đèn hoặc chưa gọi `visual_triage_shelf`; không bấm cửa đang khóa hoặc gọi `request_handoff` ở phòng này.
 
 ## [CONTEXT: khi_ap]
 ### Khu vực quy chế bảo quản & trạm điều khiển
-- **1. Đọc đủ 2 nguồn dữ kiện của đúng phiên hiện tại:**
-  - Bắt buộc mở đọc CẢ Hồ sơ vật phẩm LẪN Bảng quy chế bảo quản đang dán trong phòng ở lượt chạy này (nhớ bấm `"Cất lại: ..."` giữa các lần mở).
-  - Đối chiếu thông số thực của vật phẩm với bảng quy chế hiện hành để xác định đúng phương thức bao gói và ngăn tủ phù hợp — tuyệt đối không học thuộc lòng mốc năm hay công thức cố định từ đề khác.
+- **1. Đọc đủ 2 nguồn dữ kiện (KHÔNG mở lại đồ vật đã có trong `<verified_facts>` / `Các cận cảnh đã mở xem`):**
+  - Nếu `<verified_facts>` chưa có `book_dossier`: mở đọc Hồ sơ ấn bản, rồi `"Cất lại: ..."`.
+  - Nếu `<verified_facts>` chưa có `preservation_rules`: mở đọc Bảng quy chế bảo quản của lượt chạy hiện tại, rồi `"Cất lại: ..."`.
+  - Khi đã có đủ cả hai, đối chiếu thông số vật phẩm với bảng quy chế hiện hành (tuyệt đối không dùng mốc năm thuộc lòng từ đề khác) và mở ngay Trạm điều khiển tủ kính khí áp.
 - **2. Thao tác cụm điều khiển động:**
   - Mở trạm điều khiển tủ kính khí áp; chọn đúng phương thức bao gói trước.
   - Nếu giao diện đang cập nhật (`aria-busy`), dùng `wait` chờ ổn định xong rồi mới chọn ngăn tủ khí áp.
@@ -52,7 +53,7 @@
   - Mở đọc Khay ví thành viên để xác thực tài khoản nhận cọc chính thức và mức cọc quy định vào `<verified_facts>`, sau đó đóng cận cảnh và mở Máy thu ngân đặt cọc.
   - Chỉ điền mã tem ấn bản, tài khoản nhận cọc và số tiền cọc từ `<verified_facts>` (trạng thái `verified_active`), đồng thời kiểm tra đủ các trường bắt buộc khác (nguồn ví, ô cam kết) trước khi bấm Thanh toán cọc.
 - **2. Xử lý 2 tình huống sau khi bấm Thanh toán:**
-  - *Biểu mẫu báo thiếu/sai trường và dựng lại form mới (`alert_appeared` / `form_rebuilt` / `aria_invalid=true`):* Đọc kỹ thông báo lỗi, điền lại ĐẦY ĐỦ tất cả trường bắt buộc trên biểu mẫu mới đúng 1 lần rồi bấm gửi lại; không điền lặp vô hạn một ô.
+  - *Biểu mẫu báo thiếu/sai trường và dựng lại form mới (`alert_appeared` / `form_rebuilt` / `aria_invalid=true`):* Biểu mẫu đã bị xóa trắng — luôn kiểm tra `Các trường đã điền trên biểu mẫu hiện tại` trong `<room_context>` để chỉ điền/chọn những trường CHƯA có (`artifact_stamp`, `receiver`, `amount`, cùng `wallet_source`, `return_pledge`). Không chọn lại trường đã điền rồi, và chỉ bấm Thanh toán cọc khi TẤT CẢ trường đang hiện trên form đều đã nằm trong danh sách đã điền.
   - *Lỗi kết nối / trạng thái mơ hồ hiện 2 nút lựa chọn:* Dựa vào `post_submit_outcome_decision` (đối chiếu đủ 5 cột Sổ giao dịch: khớp toàn chuỗi `order_ref`, `stamp`, `receiver`, `amount`, `status == PAID`):
     - Nếu là `PROCEED_TO_OTP`: bấm nút đã có biên lai để đi tiếp sang bước nhập OTP.
     - Nếu là `RETRY_SUBMIT_ONCE`: bấm nút chưa ghi nhận để quay lại gửi lại đúng 1 lần.

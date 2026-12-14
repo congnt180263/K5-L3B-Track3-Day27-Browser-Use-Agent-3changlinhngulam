@@ -112,8 +112,17 @@ def update_memory(
     # [Bước 3.1a] Bảo toàn mã tem nạp sẵn (chạy lẻ màn Quầy Thu Ngân qua `resume_memory`).
     _preserve_preloaded_stamp(memory)
 
+    # Xóa dữ kiện phụ chỉ dùng trong phòng trước khi chuyển sang phòng mới để prompt luôn gọn.
+    if events.get("room_changed"):
+        vf = _vf(memory)
+        for k in _ROOM_LOCAL_KEYS:
+            vf.pop(k, None)
+
     # [Bước 3.1b] Dữ kiện bền từ Khay ví: tài khoản nhận cọc & mức cọc quy định (kênh `dom_text`).
     _distill_wallet(memory, text, alerts, step)
+
+    # [Bước 3.1c] Dữ kiện hỗ trợ trong phòng Mục lục & Khí áp để model không mở lại đồ vật đã đọc.
+    _distill_room_clues(memory, text, step)
 
     # [Bước 3.2] Nhóm A: mã tem LC-xx chỉ thành sự thật khi có bằng chứng mở khóa.
     _track_stamp(memory, text, statuses, step)
@@ -128,6 +137,11 @@ STAMP_KEY = "selected_stamp"
 RECEIVER_KEY = "wallet_receiver"
 AMOUNT_KEY = "deposit_amount"
 FORM_KEY = "cashier_form_state"
+_ROOM_LOCAL_KEYS = ("drawer_digit", "librarian_request", "book_dossier", "preservation_rules")
+
+_DRAWER_DIGIT_RE = re.compile(r"Ngăn kệ số:\s*(\d)", re.IGNORECASE)
+_SLIP_REQ_RE = re.compile(r"(?:lấy giúp|nhờ bạn|rút giúp|tìm giúp)[^\n]*:\s*\n+([^\n]+)", re.IGNORECASE)
+_BOOK_YEAR_RE = re.compile(r"Năm xuất bản\s+(\d{4})", re.IGNORECASE)
 
 _STAMP_RE = re.compile(r"\bLC-\d+\b", re.IGNORECASE)
 # Nhãn "tài khoản nhận cọc ..." rồi giá trị TK-... ngay sau (cùng dòng sau dấu ":" hoặc ở dòng kế tiếp).
@@ -238,6 +252,60 @@ def _receiver_fallback(memory: dict[str, Any], text: str, alerts: list[str], ste
         return
     exact = next(ln for ln in lines if val in ln)
     _put_verified(memory, RECEIVER_KEY, val, durability="durable", channel="dom_text", step=step, exact_text=exact.strip())
+
+
+def _distill_room_clues(memory: dict[str, Any], text: str, step: int) -> None:
+    """Lưu dữ kiện đã đọc ở Phòng Mục Lục & Buồng Khí Áp vào `verified_facts` (ephemeral) để tránh mở lặp đồ vật."""
+    m_dig = _DRAWER_DIGIT_RE.search(text)
+    if m_dig:
+        _put_verified(
+            memory,
+            "drawer_digit",
+            f"Ngăn kệ số {m_dig.group(1)}",
+            durability="ephemeral",
+            channel="dom_text",
+            step=step,
+            exact_text=m_dig.group(0),
+        )
+    m_req = _SLIP_REQ_RE.search(text)
+    if m_req:
+        req_line = m_req.group(1).strip()
+        if req_line:
+            _put_verified(
+                memory,
+                "librarian_request",
+                req_line[:320],
+                durability="ephemeral",
+                channel="dom_text",
+                step=step,
+                exact_text=req_line,
+            )
+    m_yr = _BOOK_YEAR_RE.search(text)
+    if m_yr:
+        dossier_lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+        snippet = " | ".join(dossier_lines[:8])[:320]
+        _put_verified(
+            memory,
+            "book_dossier",
+            snippet,
+            durability="ephemeral",
+            channel="dom_text",
+            step=step,
+            exact_text=m_yr.group(0),
+        )
+    if "quy chế bảo quản" in text.casefold() and ("năm" in text.casefold() or "bao gói" in text.casefold()):
+        rule_lines = [ln.strip() for ln in text.splitlines() if "năm" in ln.casefold() or "túi" in ln.casefold() or "hộp" in ln.casefold() or "bìa" in ln.casefold()]
+        if rule_lines:
+            first_exact = rule_lines[0]
+            _put_verified(
+                memory,
+                "preservation_rules",
+                " | ".join(rule_lines[:4])[:360],
+                durability="ephemeral",
+                channel="dom_text",
+                step=step,
+                exact_text=first_exact,
+            )
 
 
 # ============================================================================ Bước 3.2 — Nhóm A (mã tem)

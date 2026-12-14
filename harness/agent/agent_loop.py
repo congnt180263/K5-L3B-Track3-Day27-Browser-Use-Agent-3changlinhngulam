@@ -45,6 +45,28 @@ def _extract_valid_action(resp: Any) -> dict[str, Any] | None:
     return None
 
 
+def _fallback_pick_shelf_slot(snapshot: Snapshot, user_text: str) -> dict[str, Any] | None:
+    """Chống gọi lặp `visual_triage_shelf` khi `vision_shelf_result` đã có `SLOT_k` trong prompt."""
+    m = re.search(r'"vision_shelf_result"\s*:\s*"SLOT_(\d+)', user_text)
+    if not m:
+        return None
+    slot = m.group(1)
+    for r in snapshot.get("refs") or []:
+        if str(r.get("role") or "") != "button":
+            continue
+        name = str(r.get("name") or "")
+        if re.search(rf"(?:vị trí|slot)\s*{re.escape(slot)}\b", name, re.IGNORECASE):
+            return {
+                "type": "click_ref",
+                "ref": str(r.get("ref") or ""),
+                "name": name,
+                "role": "button",
+                "region": str(r.get("region") or ""),
+                "reason": f"đã có vision_shelf_result=SLOT_{slot}, bấm chọn đúng vị trí {slot}",
+            }
+    return None
+
+
 def run_agent_step(
     snapshot: Snapshot,
     route: Mapping[str, Any],
@@ -52,7 +74,6 @@ def run_agent_step(
     llm_tools: Mapping[str, Callable[..., Any]],
 ) -> dict[str, Any] | None:
     """Thực thi vòng suy luận 1 bước bằng công cụ đo lường `llm_tools` (chỉ chạy ở chế độ `--live`)."""
-    _ = snapshot
     sys_p = llm_tools["compose_system_prompt"](route.get("context_id"))
     user_text = str(ctx.get("compressed_prompt") or "")
     model = str(route.get("model") or "")
@@ -72,6 +93,10 @@ def run_agent_step(
     )
     action = _extract_valid_action(resp)
     if action is not None:
+        if action.get("type") == "visual_triage_shelf":
+            picked = _fallback_pick_shelf_slot(snapshot, user_text)
+            if picked is not None:
+                return picked
         return action
 
     # Retry đúng 1 lần (trong trần 3 calls/bước) nếu phản hồi đầu bị lỗi JSON hoặc thiếu "type" hợp lệ.
@@ -81,14 +106,18 @@ def run_agent_step(
         f"[SỬA ĐỊNH DẠNG JSON]: Phản hồi trước không phải JSON hành động hợp lệ ({raw_snippet!r}). "
         f"Chỉ trả về DUY NHẤT 1 đối tượng JSON có khóa \"type\" hợp lệ (không kèm văn bản thừa)."
     )
-    retry_max_tokens = min(int(max_output_tokens), 400) if isinstance(max_output_tokens, int) else 400
     retry_resp = llm_tools["call_chat"](
         system_prompt=sys_p,
         user_text=repair_prompt,
         model=model,
         reasoning_effort="none",
-        max_output_tokens=retry_max_tokens,
+        max_output_tokens=max_output_tokens,
         temperature=0.0,
         send_image=False,
     )
-    return _extract_valid_action(retry_resp)
+    retry_act = _extract_valid_action(retry_resp)
+    if retry_act is not None and retry_act.get("type") == "visual_triage_shelf":
+        picked = _fallback_pick_shelf_slot(snapshot, user_text)
+        if picked is not None:
+            return picked
+    return retry_act
