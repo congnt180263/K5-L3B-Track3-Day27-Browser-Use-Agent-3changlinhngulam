@@ -67,6 +67,39 @@ def _fallback_pick_shelf_slot(snapshot: Snapshot, user_text: str) -> dict[str, A
     return None
 
 
+def _ensure_lockbox_open_for_wheels(snapshot: Snapshot) -> dict[str, Any] | None:
+    """Nếu LLM gọi `set_lock_wheels` khi chưa mở Hộp khoá đồng (chưa thấy bánh số), tự mở Hộp khoá đồng trước."""
+    refs = snapshot.get("refs") or []
+    if any("bánh số" in str(r.get("name") or "").casefold() for r in refs):
+        return None
+    for r in refs:
+        if str(r.get("role") or "") != "button":
+            continue
+        name = str(r.get("name") or "")
+        low = name.casefold()
+        if "hộp khoá" in low or "hộp khóa" in low or "ổ khoá" in low or "ổ khóa" in low:
+            return {
+                "type": "click_ref",
+                "ref": str(r.get("ref") or ""),
+                "name": name,
+                "role": "button",
+                "region": str(r.get("region") or ""),
+                "reason": "mở Hộp khoá đồng trước khi xoay 3 bánh số bằng set_lock_wheels",
+            }
+    return None
+
+
+def _normalize_step_action(snapshot: Snapshot, user_text: str, action: dict[str, Any] | None) -> dict[str, Any] | None:
+    if action is None:
+        return None
+    atype = action.get("type")
+    if atype == "visual_triage_shelf":
+        return _fallback_pick_shelf_slot(snapshot, user_text) or action
+    if atype == "set_lock_wheels":
+        return _ensure_lockbox_open_for_wheels(snapshot) or action
+    return action
+
+
 def run_agent_step(
     snapshot: Snapshot,
     route: Mapping[str, Any],
@@ -93,11 +126,7 @@ def run_agent_step(
     )
     action = _extract_valid_action(resp)
     if action is not None:
-        if action.get("type") == "visual_triage_shelf":
-            picked = _fallback_pick_shelf_slot(snapshot, user_text)
-            if picked is not None:
-                return picked
-        return action
+        return _normalize_step_action(snapshot, user_text, action)
 
     # Retry đúng 1 lần (trong trần 3 calls/bước) nếu phản hồi đầu bị lỗi JSON hoặc thiếu "type" hợp lệ.
     raw_snippet = str(resp.get("text") or "")[:300] if isinstance(resp, Mapping) else ""
@@ -115,9 +144,4 @@ def run_agent_step(
         temperature=0.0,
         send_image=False,
     )
-    retry_act = _extract_valid_action(retry_resp)
-    if retry_act is not None and retry_act.get("type") == "visual_triage_shelf":
-        picked = _fallback_pick_shelf_slot(snapshot, user_text)
-        if picked is not None:
-            return picked
-    return retry_act
+    return _normalize_step_action(snapshot, user_text, _extract_valid_action(retry_resp))

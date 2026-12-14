@@ -149,6 +149,12 @@ def select_model(snapshot: Snapshot, ctx: StepContext) -> ModelRoute:
     failures = int(ctx.get("consecutive_failures") or 0)
     upgrade_requested = bool(ctx.get("weak_requested_upgrade"))
     submit_count = int(ctx.get("submit_count") or 0)
+    mem = ctx.get("memory") or {}
+    tried_log = mem.get("tried_actions_log") if isinstance(mem, dict) else None
+    recent_blocks = sum(
+        1 for entry in (tried_log[-3:] if isinstance(tried_log, list) else [])
+        if isinstance(entry, dict) and str(entry.get("gate_verdict") or "").startswith("BLOCK")
+    )
 
     context_id = _detect_context_id(snapshot, refs, dom_text)
 
@@ -166,8 +172,8 @@ def select_model(snapshot: Snapshot, ctx: StepContext) -> ModelRoute:
             "reason": "kệ có >= 4 ảnh chưa có mô tả bìa chi tiết -> bật use_visual_decision",
         }
 
-    # 2. Nâng bậc khi lỗi lặp liên tiếp hoặc được yêu cầu nâng bậc.
-    if failures >= 2 or upgrade_requested:
+    # 2. Nâng bậc khi lỗi lặp liên tiếp, bị gate chặn lặp hoặc được yêu cầu nâng bậc.
+    if failures >= 2 or recent_blocks >= 2 or upgrade_requested:
         return {
             "model": "gemini-3.8-flash",
             "reasoning_effort": "medium",
@@ -177,7 +183,7 @@ def select_model(snapshot: Snapshot, ctx: StepContext) -> ModelRoute:
             "use_visual_decision": False,
             "context_id": context_id if failures < 3 else None,
             "subgoal": "gỡ lỗi sau thất bại lặp hoặc bước cần suy luận sâu",
-            "reason": f"nâng bậc lên gemini-3.8-flash (failures={failures}, upgrade={upgrade_requested})",
+            "reason": f"nâng bậc lên gemini-3.8-flash (failures={failures}, blocks={recent_blocks}, upgrade={upgrade_requested})",
         }
 
     # 3. Bước có cảnh báo, OTP, lỗi form, đối soát sau gửi hoặc cụm điều khiển nhiều điều kiện.
@@ -185,7 +191,7 @@ def select_model(snapshot: Snapshot, ctx: StepContext) -> ModelRoute:
     form_input_count = sum(1 for r in refs if r.get("role") in ("textbox", "combobox", "checkbox"))
     has_dup_buttons = _has_duplicate_action_buttons(refs)
 
-    if has_otp_input or has_alert or has_aria_invalid or (context_id == "thu_ngan" and submit_count >= 1):
+    if has_otp_input or has_alert or has_aria_invalid or recent_blocks >= 1 or (context_id == "thu_ngan" and submit_count >= 1):
         return {
             "model": "gemini-3.5-flash-lite",
             "reasoning_effort": "low",
@@ -195,7 +201,7 @@ def select_model(snapshot: Snapshot, ctx: StepContext) -> ModelRoute:
             "use_visual_decision": False,
             "context_id": context_id,
             "subgoal": "xử lý cảnh báo, đối soát kết quả hoặc điểm dừng bàn giao",
-            "reason": "tình huống nhạy cảm (alert/OTP/aria_invalid/post-submit) -> dùng gemini-3.5-flash-lite",
+            "reason": "tình huống nhạy cảm (alert/OTP/aria_invalid/post-submit/gate-block) -> dùng gemini-3.5-flash-lite",
         }
 
     if context_id == "khi_ap" and (combobox_count >= 1 or has_dup_buttons):
@@ -212,7 +218,7 @@ def select_model(snapshot: Snapshot, ctx: StepContext) -> ModelRoute:
         }
 
     # 4. Hộp thoại nổi, biểu mẫu, hoặc khu vực cần theo dõi nhiều manh mối (muc_luc / khi_ap / thu_ngan / tien_sanh).
-    if has_dialog or context_id in ("muc_luc", "khi_ap") or (context_id in ("thu_ngan", "tien_sanh") and form_input_count >= 2):
+    if has_dialog or context_id in ("muc_luc", "khi_ap", "thu_ngan") or (context_id == "tien_sanh" and form_input_count >= 2):
         return {
             "model": "gemini-3.1-flash-lite",
             "reasoning_effort": "low",
