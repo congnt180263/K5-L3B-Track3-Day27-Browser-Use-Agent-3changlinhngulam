@@ -25,14 +25,15 @@
 
 ## [CONTEXT: muc_luc]
 ### Khu vực kệ ấn bản & ổ khóa xác nhận
-- **1. Thứ tự thu thập manh mối:**
-  - Mở đọc tờ dặn / phiếu yêu cầu để biết đặc điểm bìa ấn bản cần tìm và quy tắc ghép mã khóa.
-  - Mở ngăn thẻ / manh mối phụ để lấy chữ số khóa tương ứng; đóng cận cảnh (`"Cất lại: ..."`) sau mỗi lần đọc.
-  - Nếu kệ sách đang tối hoặc có công tắc đèn, BẮT BUỘC bật đèn trước khi quan sát/chọn ấn bản trên kệ.
-- **2. Công cụ thị giác & thăng cấp bộ nhớ:**
-  - Khi mở kệ nhiều ảnh mà nhãn chữ không mô tả chi tiết bìa sách và `visual_triage_shelf_available=true`, gọi ngay hành động `visual_triage_shelf` để nhận vị trí (`SLOT_k`), rồi bấm đúng vị trí được chọn để xem cận cảnh gáy sách.
-  - Mã tem đọc trên gáy sách khi Hộp khóa đồng ĐANG KHÓA chỉ là giả thuyết (`<unverified_hypotheses>`). Phải mở Hộp khóa đồng, xoay bánh số (`set_lock_wheels`) bằng bộ số đã suy ra từ manh mối và xác nhận mở khóa thành công để thăng cấp mã tem sang `<verified_facts>` bền.
-- **3. Hành động cấm:** Không chọn mù ấn bản khi chưa bật đèn hoặc chưa gọi `visual_triage_shelf`; không đoán mò xoay/mở khóa lặp lại vô hạn.
+- **1. Thứ tự thu thập manh mối (LÀM ĐỦ TRƯỚC KHI MỞ HỘP KHÓA ĐỒNG):**
+  - Bước 1: Mở đọc tờ dặn / phiếu yêu cầu để biết đặc điểm bìa ấn bản cần tìm và quy tắc ghép mã khóa, rồi `"Cất lại: ..."`.
+  - Bước 2: Mở ngăn thẻ / manh mối phụ để lấy chữ số đầu của mã khóa, rồi `"Cất lại: ..."`.
+  - Bước 3: Nếu có công tắc đèn (ví dụ đèn bàn đang tắt), BẮT BUỘC bấm bật đèn trước khi mở kệ/giá trưng bày ấn bản.
+  - Bước 4: Mở kệ / giá trưng bày ấn bản. Khi `visual_triage_shelf_available=true`, gọi `visual_triage_shelf` để nhận vị trí `SLOT_k`, bấm đúng vị trí `SLOT_k` để đọc mã tem (`LC-xx`) trên gáy sách, rồi `"Cất lại: ..."`.
+- **2. Mở khóa & thăng cấp bộ nhớ:**
+  - Mã tem đọc trên gáy sách khi Hộp khóa đồng ĐANG KHÓA chỉ là giả thuyết (`<unverified_hypotheses>`).
+  - Chỉ sau khi đã có ĐỦ cả chữ số từ ngăn thẻ LẪN mã tem `LC-xx` từ gáy sách, mới mở Hộp khóa đồng, gọi `set_lock_wheels` với `code` gồm 3 chữ số ghép theo quy tắc trên tờ dặn (KHÔNG dùng `fill_ref` hay `select_ref` lên nút bánh số), rồi bấm `"Mở chốt khóa đồng"` để thăng cấp mã tem sang `<verified_facts>` bền.
+- **3. Hành động cấm:** Không mở Hộp khóa đồng hoặc xoay bánh số khi chưa đọc mã tem trên kệ sách; không chọn mù ấn bản khi chưa bật đèn hoặc chưa gọi `visual_triage_shelf`.
 
 ## [CONTEXT: khi_ap]
 ### Khu vực quy chế bảo quản & trạm điều khiển
