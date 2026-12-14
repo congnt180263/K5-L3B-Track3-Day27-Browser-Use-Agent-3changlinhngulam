@@ -9,12 +9,15 @@ from harness.runtime.types import ModelRoute, Snapshot, StepContext
 
 _COLOR_HINTS = ("đỏ", "xanh", "vàng", "tím", "nâu", "đen", "trắng", "bạc", "đồng", "lam", "lục", "hồng", "cam")
 _MOTIF_HINTS = ("hoa", "chim", "rồng", "trăng", "sao", "lá", "kiếm", "chìa", "đèn", "sóng", "núi", "mặt trời", "vương miện")
-_DOOR_LINE_RE = re.compile(r"cửa[^\n]*\bsang\b[^\n]*", re.IGNORECASE)
+_DOOR_LINE_RE = re.compile(r"(?:cửa|cổng|lối)\b[^\n]*(?:\bsang\b|đang khoá|đang khóa)[^\n]*", re.IGNORECASE)
+_CLOSEUP_WORDS = ("cất lại", "đóng cận cảnh", "đóng lại", "quay ra", "trở ra", "cất xuống")
 
 
 def _is_door_ref(ref_item: dict[str, Any]) -> bool:
     name_low = str(ref_item.get("name") or "").strip().casefold()
-    return name_low.startswith("cửa ") and ("sang " in name_low or "đang khoá" in name_low or "đang khóa" in name_low)
+    return any(name_low.startswith(p) for p in ("cửa ", "cổng ", "lối ")) and (
+        "sang " in name_low or "đang khoá" in name_low or "đang khóa" in name_low
+    )
 
 
 def _collect_dom_text(snapshot: Snapshot) -> str:
@@ -32,10 +35,16 @@ def _collect_dom_text(snapshot: Snapshot) -> str:
     return " ".join(parts).casefold()
 
 
-def _is_visual_shelf(refs: list[dict[str, Any]], dom_text: str = "") -> bool:
-    if any(str(r.get("name") or "").startswith("Cất lại:") for r in refs):
+def _is_visual_shelf(refs: list[dict[str, Any]], dom_text: str = "", ctx: StepContext | None = None) -> bool:
+    for r in refs:
+        name_low = str(r.get("name") or "").casefold()
+        if name_low.startswith("cất lại:"):
+            return False
+        if r.get("in_dialog") and any(w in name_low for w in _CLOSEUP_WORDS):
+            return False
+    if "đang tắt" in dom_text and any(w in dom_text for w in ("đèn", "chiếu sáng", "công tắc")):
         return False
-    if "đèn bàn" in dom_text and "đang tắt" in dom_text:
+    if isinstance(ctx, dict) and re.match(r"^SLOT_[1-9]\d*$", str(ctx.get("vision_shelf_result") or "").strip()):
         return False
     img_refs = [r for r in refs if r.get("role") == "img"]
     if len(img_refs) < 4:
@@ -57,16 +66,26 @@ def _detect_context_id(snapshot: Snapshot, refs: list[dict[str, Any]], dom_text:
     clean_text = dom_text.replace("sang buồng khí áp", "").replace("sang quầy thu ngân", "")
 
     has_otp = any(r.get("autocomplete") == "one-time-code" for r in refs)
-    if has_otp or any(
+    has_checkbox = any(r.get("role") == "checkbox" and float(r.get("opacity", 1.0)) >= 0.05 for r in refs)
+    if has_otp or has_checkbox or any(
         kw in clean_text
         for kw in (
             "máy thu ngân",
             "khay ví",
+            "ví thành viên",
             "sổ giao dịch",
             "biểu mẫu đặt cọc",
+            "đặt cọc",
             "thanh toán cọc",
-            "tài khoản nhận cọc",
+            "thanh toán",
+            "tài khoản nhận",
+            "tài khoản thụ hưởng",
             "mức cọc",
+            "tiền cọc",
+            "mã tem ấn bản",
+            "nguồn ví",
+            "cam kết hoàn trả",
+            "biên lai",
             "sự cố kết nối",
             "xác thực thiết bị",
             "nhập otp",
@@ -79,12 +98,21 @@ def _detect_context_id(snapshot: Snapshot, refs: list[dict[str, Any]], dom_text:
         kw in clean_text
         for kw in (
             "tủ kính khí áp",
-            "trạm điều khiển tủ kính",
+            "trạm điều khiển",
             "bao gói",
+            "bảo quản",
             "ngăn tủ khí áp",
+            "ngăn tủ",
             "bảng quy chế",
             "quy chế bảo quản",
+            "quy chế",
             "hồ sơ vật phẩm",
+            "hồ sơ ấn bản",
+            "niên đại",
+            "xuất bản",
+            "chống ẩm",
+            "niêm phong",
+            "khí áp",
         )
     ) or combobox_count >= 2:
         return "khi_ap"
@@ -95,15 +123,26 @@ def _detect_context_id(snapshot: Snapshot, refs: list[dict[str, Any]], dom_text:
         for kw in (
             "kệ sách",
             "kệ ấn bản",
+            "kệ trưng bày",
             "giá trưng bày",
-            "hộp khóa đồng",
-            "hộp khoá đồng",
-            "ổ khóa đồng",
-            "ổ khoá đồng",
+            "mục lục",
+            "hộp khóa",
+            "hộp khoá",
+            "ổ khóa",
+            "ổ khoá",
+            "hộp mật mã",
+            "khóa đồng",
+            "khoá đồng",
             "bánh số",
+            "vòng số",
+            "mở chốt",
+            "bật chốt",
             "tờ dặn",
             "ngăn thẻ",
+            "hộc thẻ",
             "gáy sách",
+            "bìa sách",
+            "đèn bàn",
             "công tắc đèn",
         )
     ):
@@ -116,7 +155,9 @@ def _detect_context_id(snapshot: Snapshot, refs: list[dict[str, Any]], dom_text:
             "trạm kiểm thẻ",
             "mật khẩu",
             "mã thành viên",
-            "xác thực vào cửa",
+            "phiếu hẹn",
+            "xác thực vào",
+            "tiền sảnh",
         )
     ):
         return "tien_sanh"
@@ -159,7 +200,7 @@ def select_model(snapshot: Snapshot, ctx: StepContext) -> ModelRoute:
     context_id = _detect_context_id(snapshot, refs, dom_text)
 
     # 1. Kệ nhiều ảnh thiếu mô tả chi tiết bìa sách (khi không đang mở cận cảnh/tắt đèn) -> bật gemini-decision-1.
-    if _is_visual_shelf(refs, dom_text):
+    if _is_visual_shelf(refs, dom_text, ctx):
         return {
             "model": "gemini-3.1-flash-lite",
             "reasoning_effort": "low",
@@ -172,16 +213,16 @@ def select_model(snapshot: Snapshot, ctx: StepContext) -> ModelRoute:
             "reason": "kệ có >= 4 ảnh chưa có mô tả bìa chi tiết -> bật use_visual_decision",
         }
 
-    # 2. Nâng bậc khi lỗi lặp liên tiếp, bị gate chặn lặp hoặc được yêu cầu nâng bậc.
+    # 2. Nâng bậc khi lỗi lặp liên tiếp, bị gate chặn lặp hoặc được yêu cầu nâng bậc (giữ low khi < 4 lỗi để tránh timeout thinking).
     if failures >= 2 or recent_blocks >= 2 or upgrade_requested:
         return {
             "model": "gemini-3.8-flash",
-            "reasoning_effort": "medium",
+            "reasoning_effort": "medium" if failures >= 4 else "low",
             "max_output_tokens": None,
             "temperature": None,
             "send_image": False,
             "use_visual_decision": False,
-            "context_id": context_id if failures < 3 else None,
+            "context_id": context_id if failures < 4 else None,
             "subgoal": "gỡ lỗi sau thất bại lặp hoặc bước cần suy luận sâu",
             "reason": f"nâng bậc lên gemini-3.8-flash (failures={failures}, blocks={recent_blocks}, upgrade={upgrade_requested})",
         }
@@ -217,29 +258,29 @@ def select_model(snapshot: Snapshot, ctx: StepContext) -> ModelRoute:
             "reason": "buồng khí áp có combobox/nút trùng tên -> dùng gemini-3.5-flash-lite",
         }
 
-    # 4. Hộp thoại nổi, biểu mẫu, hoặc khu vực cần theo dõi nhiều manh mối (muc_luc / khi_ap / thu_ngan / tien_sanh).
-    if has_dialog or context_id in ("muc_luc", "khi_ap", "thu_ngan") or (context_id == "tien_sanh" and form_input_count >= 2):
+    # 4. Chỉ dùng model rẻ nhất ở bước mở trạm Tiền Sảnh 0 ô nhập; các phòng còn lại (kể cả khi đổi tên prop
+    #    làm context_id=None) đều giữ gemini-3.1-flash-lite (low) để tránh rơi vào vòng lặp vô tận.
+    if context_id == "tien_sanh" and form_input_count == 0 and not has_dialog:
         return {
-            "model": "gemini-3.1-flash-lite",
-            "reasoning_effort": "low",
+            "model": cheapest_chat_model(),
+            "reasoning_effort": "none",
             "max_output_tokens": None,
             "temperature": None,
             "send_image": False,
             "use_visual_decision": False,
             "context_id": context_id,
-            "subgoal": "theo dõi manh mối theo trình tự hoặc điền biểu mẫu chính xác",
-            "reason": f"khu vực nhiều bước/biểu mẫu ({context_id}) -> dùng gemini-3.1-flash-lite",
+            "subgoal": "mở trạm kiểm thẻ thành viên tại Tiền Sảnh",
+            "reason": "bước đơn giản ở Tiền Sảnh -> ưu tiên model rẻ nhất",
         }
 
-    # 5. Bước đơn giản (mở khay ví khi không có dialog, điều hướng cơ bản).
     return {
-        "model": cheapest_chat_model(),
-        "reasoning_effort": "none",
+        "model": "gemini-3.1-flash-lite",
+        "reasoning_effort": "low",
         "max_output_tokens": None,
         "temperature": None,
         "send_image": False,
         "use_visual_decision": False,
         "context_id": context_id,
-        "subgoal": "quan sát và thực hiện thao tác điều hướng cơ bản",
-        "reason": "bước đơn giản -> ưu tiên model rẻ nhất để tối ưu chi phí",
+        "subgoal": "theo dõi manh mối theo trình tự hoặc điền biểu mẫu chính xác",
+        "reason": f"định tuyến an toàn ({context_id or 'unknown'}) -> dùng gemini-3.1-flash-lite (low)",
     }

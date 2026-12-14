@@ -55,9 +55,9 @@ def _extract_expected_billing(memory: Mapping[str, Any], form_values: Mapping[st
         if not val:
             continue
         key_hint = str(entry.get("key") or "").casefold()
-        if not stamp and _STAMP_RE.match(val):
+        if not stamp and (key_hint in ("selected_stamp", "artifact_stamp", "stamp") or _STAMP_RE.match(val)):
             stamp = val
-        elif not receiver and _RECEIVER_RE.match(val):
+        elif not receiver and (key_hint in ("wallet_receiver", "receiver") or _RECEIVER_RE.match(val)):
             receiver = val
         elif not amount_digits and ("amount" in key_hint or "deposit" in key_hint or (_AMOUNT_RE.match(val) and "drawer" not in key_hint and "year" not in key_hint and len(_digits_only(raw_val)) >= 4)):
             d = _digits_only(raw_val)
@@ -66,11 +66,11 @@ def _extract_expected_billing(memory: Mapping[str, Any], form_values: Mapping[st
 
     if not stamp:
         flat_stamp = str(memory.get("selected_stamp") or "").strip()
-        if _STAMP_RE.match(flat_stamp):
+        if flat_stamp:
             stamp = flat_stamp
     if not receiver:
         flat_recv = str(memory.get("wallet_receiver") or "").strip()
-        if _RECEIVER_RE.match(flat_recv):
+        if flat_recv:
             receiver = flat_recv
     if not amount_digits:
         flat_amt = memory.get("deposit_amount")
@@ -229,7 +229,8 @@ def verify_outcome(
     read_orders_fn = tools.get("read_orders")
     rows = list(read_orders_fn() or []) if callable(read_orders_fn) else []
     mem_map: Mapping[str, Any] = memory if isinstance(memory, Mapping) else {}
-    expected_order = str(trusted.get("booking_code") or "").strip()
+    delegation = mem_map.get("delegation") if isinstance(mem_map.get("delegation"), Mapping) else {}
+    expected_order = str(trusted.get("booking_code") or delegation.get("booking_code") or "").strip()
     expected_stamp, expected_receiver, expected_amount = _extract_expected_billing(mem_map, form_values)
 
     matched_paid: list[Mapping[str, Any]] = []

@@ -8,10 +8,10 @@ from typing import Any, Mapping
 from harness.runtime.types import Snapshot, StepContext
 
 _MAX_PROMPT_CHARS = 60_000
-_MAX_HISTORY_LINES = 5
+_MAX_HISTORY_LINES = 8
 _MAX_TRIED_ACTIONS = 8
 _MAX_VISIBLE_TEXT_CHARS = 4_500
-_MAX_CLOSEUP_LINE_CHARS = 400
+_MAX_CLOSEUP_LINE_CHARS = 550
 
 _KEEP_REF_KEYS = (
     "ref",

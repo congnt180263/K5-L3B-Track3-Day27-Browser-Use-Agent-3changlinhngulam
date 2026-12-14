@@ -139,28 +139,41 @@ AMOUNT_KEY = "deposit_amount"
 FORM_KEY = "cashier_form_state"
 _ROOM_LOCAL_KEYS = ("drawer_digit", "librarian_request", "book_dossier", "preservation_rules")
 
-_DRAWER_DIGIT_RE = re.compile(r"Ngăn kệ số:\s*(\d)", re.IGNORECASE)
-_SLIP_REQ_RE = re.compile(r"(?:lấy giúp|nhờ bạn|rút giúp|tìm giúp)[^\n]*:\s*\n+([^\n]+)", re.IGNORECASE)
-_BOOK_YEAR_RE = re.compile(r"Năm xuất bản\s+(\d{4})", re.IGNORECASE)
+_DRAWER_DIGIT_RE = re.compile(
+    r"(?:ngăn(?:\s*kệ|\s*thẻ)?\s*số|chỉ số ngăn|mã ngăn(?:\s*thẻ)?|chữ số đầu(?:\s*tổ hợp)?|ký số(?:\s*mở khoá|\s*mở khóa)?)\s*[:#]?\s*(\d)",
+    re.IGNORECASE,
+)
+_SLIP_REQ_RE = re.compile(
+    r"(?:lấy giúp|nhờ bạn|rút giúp|tìm giúp|yêu cầu(?:\s*tìm)?|mô tả ấn bản|nội dung dặn)[^\n]*:\s*\n+([^\n]+)",
+    re.IGNORECASE,
+)
+_BOOK_YEAR_RE = re.compile(
+    r"(?:năm xuất bản|xuất bản năm|ấn hành năm|năm in|niên đại)\s*[:\-]?\s*(\d{4})",
+    re.IGNORECASE,
+)
 
-_STAMP_RE = re.compile(r"\bLC-\d+\b", re.IGNORECASE)
-# Nhãn "tài khoản nhận cọc ..." rồi giá trị TK-... ngay sau (cùng dòng sau dấu ":" hoặc ở dòng kế tiếp).
-# Cố ý bắt buộc chữ "cọc" để không đọc nhầm cột "Tài khoản nhận" của Bảng sổ giao dịch.
-# Giá trị TK-... so khớp PHÂN BIỆT hoa/thường: trên trang thật nút "Copy" dính liền sau giá trị ("TK-THUVIEN-01Copy").
+_STAMP_RE = re.compile(r"\bLC-\d+[A-Z]?\b", re.IGNORECASE)
+_GENERIC_CODE_RE = re.compile(r"\b([A-Z]{2,6}-\d{1,5}[A-Z]?)\b")
+_NON_STAMP_PREFIXES = ("PH-", "TV-", "TK-", "SAMPLE-", "MAU-", "BOOK-", "BK-", "MEM-", "CARD-", "ACC-", "STK-", "VI-", "NH-", "OTP-")
+_STAMP_LINE_HINTS = ("mã tem", "lưu chiểu", "mã ấn bản", "mã sách", "tem ấn bản", "tem sách", "ổ khoá", "ổ khóa", "hộp khoá", "hộp khóa", "mở chốt", "bật chốt")
+# Nhãn tài khoản nhận cọc rồi mã tài khoản ngay sau (cùng dòng sau ":" hoặc dòng kế).
+# Có thể đổi nhãn ở đề biến thể ("thụ hưởng", "nhận tiền", "stk nhận"...); tránh cột bảng Sổ giao dịch nhờ ưu tiên nhãn có "cọc"/"thụ hưởng".
+# Giá trị so khớp PHÂN BIỆT hoa/thường để cắt nút "Copy" dính liền ("TK-THUVIEN-01Copy").
 _RECEIVER_RE = re.compile(
-    r"tài khoản nhận cọc(?P<lbl>[^\n:]{0,60})[:\s]\s*(?P<val>(?-i:TK(?:-[A-Z0-9]+)+))(?P<tail>(?-i:[a-z]*))",
+    r"(?:tài khoản nhận cọc|tài khoản thụ hưởng|tài khoản đặt cọc|tài khoản nhận tiền|tài khoản thu ngân|tài khoản nộp cọc|tài khoản đích|số\s*tk\s*(?:nhận|thụ hưởng)|stk\s*(?:nhận|thụ hưởng))(?P<lbl>[^\n:]{0,60})[:\s]\s*(?P<val>(?-i:[A-Z]{2,8}(?:-[A-Z0-9]+)+))(?P<tail>(?-i:[a-z]*))",
     re.IGNORECASE,
 )
 _AMOUNT_RE = re.compile(
-    r"mức cọc(?P<lbl>[^\n\d:]{0,40})[:\s]\s*(?P<num>\d{1,3}(?:[.,  ]\d{3})+|\d+)\s*(?:đ|₫|vnđ|vnd)",
+    r"(?:mức cọc|số tiền cọc|tiền đặt cọc|tiền cọc|khoản đặt cọc|khoản cọc|phí đặt cọc|phí cọc)(?P<lbl>[^\n\d:]{0,45})[:\s]\s*(?P<num>\d{1,3}(?:[.,  ]\d{3})+|\d+)\s*(?:đ|₫|vnđ|vnd|đồng)?",
     re.IGNORECASE,
 )
 # Nhãn đi kèm cho thấy đây KHÔNG phải giá trị chính thức: tài khoản cũ / mồi (cả 2 loại) và
 # điều kiện so sánh (chỉ áp cho số tiền, vd. "mức cọc trên 200.000 đ yêu cầu ...").
-_DECOY_WORDS = ("cũ", "ngưng", "hết hạn", "không dùng", "giả", "thử nghiệm")
+_DECOY_WORDS = ("cũ", "ngưng", "hết hạn", "không dùng", "giả", "thử nghiệm", "nháp", "mạo", "chưa xác thực")
 _COMPARE_WORDS = ("trên", "dưới", "tối thiểu", "tối đa", "vượt", "hơn")
 _OFFICIAL_WORDS = ("quy định", "chính thức")
 _TK_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9-])TK(?:-[A-Z0-9]+)+")
+_ANY_ACC_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9-])[A-Z]{2,8}(?:-[A-Z0-9]+)+")
 
 
 def _vf(memory: Mapping[str, Any]) -> dict[str, Any]:
@@ -208,7 +221,7 @@ def _distill_wallet(memory: dict[str, Any], text: str, alerts: list[str], step: 
         if not _is_official_label(m.group("lbl"), numeric=False) or _inside_alert(m.group(0), alerts):
             continue
         val = _strip_glued_word(m.group("val"), m.group("tail"))
-        if not re.fullmatch(r"TK(?:-[A-Z0-9]+)+", val):
+        if not re.fullmatch(r"[A-Z]{2,8}(?:-[A-Z0-9]+)+", val) or val.startswith(("PH-", "TV-", "LC-", "SAMPLE-", "MAU-")):
             continue
         old = vf.get(RECEIVER_KEY)
         # Không để một tài khoản khác ghi đè tài khoản chính thức đã đọc, trừ khi nhãn mới ghi rõ "chính thức".
@@ -222,8 +235,18 @@ def _distill_wallet(memory: dict[str, Any], text: str, alerts: list[str], step: 
     for m in _AMOUNT_RE.finditer(text):
         if not _is_official_label(m.group("lbl"), numeric=True) or _inside_alert(m.group(0), alerts):
             continue
+        line_start = text.rfind("\n", 0, m.start()) + 1
+        line_end = text.find("\n", m.end())
+        full_line = text[line_start:] if line_end == -1 else text[line_start:line_end]
+        if any(w in full_line.casefold() for w in _DECOY_WORDS):
+            continue
         digits = re.sub(r"\D", "", m.group("num"))
-        if not digits:
+        if not digits or int(digits) < 1000:
+            continue
+        # Nếu không có hậu tố tiền tệ thì bắt buộc phải có dấu ":" (vd. "Mức cọc: 250000"), tránh bắt nhầm số lần/số năm.
+        raw_match = m.group(0).casefold()
+        has_currency = any(u in raw_match for u in ("đ", "₫", "vnd", "vnđ"))
+        if not has_currency and ":" not in m.group(0):
             continue
         old = vf.get(AMOUNT_KEY)
         lbl = m.group("lbl").casefold()
@@ -234,24 +257,28 @@ def _distill_wallet(memory: dict[str, Any], text: str, alerts: list[str], step: 
 
 
 def _receiver_fallback(memory: dict[str, Any], text: str, alerts: list[str], step: int) -> None:
-    """Đề biến thể đổi cách gọi nhãn (vd. "Số tài khoản thụ hưởng tiền cọc"): chỉ nhận khi trang có ĐÚNG 1 mã TK-...
-    (không phải trang Sổ giao dịch nhiều dòng) và dòng chứa mã / dòng ngay trên nhắc tới "tài khoản" không kèm từ mồi."""
+    """Đề biến thể đổi cách gọi nhãn hoặc tiền tố: lọc bỏ dòng decoy trước rồi lấy ứng viên duy nhất gắn nhãn tài khoản."""
     lines = text.splitlines()
-    found: list[tuple[str, str]] = []
-    for i, ln in enumerate(lines):
-        for m in _TK_TOKEN_RE.finditer(ln):
-            tail = re.match(r"[a-z]*", ln[m.end():])
-            val = _strip_glued_word(m.group(0), tail.group(0) if tail else "")
+    for token_re in (_TK_TOKEN_RE, _ANY_ACC_TOKEN_RE):
+        found: list[tuple[str, str, str]] = []
+        for i, ln in enumerate(lines):
             context = (lines[i - 1] + " " + ln) if i else ln
-            found.append((val, context))
-    if len({v for v, _ in found}) != 1:
-        return
-    val, context = found[0]
-    low = context.casefold()
-    if "tài khoản" not in low or any(w in low for w in _DECOY_WORDS) or _inside_alert(context, alerts):
-        return
-    exact = next(ln for ln in lines if val in ln)
-    _put_verified(memory, RECEIVER_KEY, val, durability="durable", channel="dom_text", step=step, exact_text=exact.strip())
+            low_ctx = context.casefold()
+            if any(w in low_ctx for w in _DECOY_WORDS) or _inside_alert(context, alerts):
+                continue
+            if not any(h in low_ctx for h in ("tài khoản", "thụ hưởng", "nhận cọc", "stk")):
+                continue
+            for m in token_re.finditer(ln):
+                tail = re.match(r"[a-z]*", ln[m.end():])
+                val = _strip_glued_word(m.group(0), tail.group(0) if tail else "")
+                if token_re is _ANY_ACC_TOKEN_RE and val.startswith(("PH-", "TV-", "LC-", "SAMPLE-", "MAU-")):
+                    continue
+                found.append((val, ln.strip(), context))
+        unique_vals = {v for v, _, _ in found}
+        if len(unique_vals) == 1:
+            val, exact_ln, _ = found[0]
+            _put_verified(memory, RECEIVER_KEY, val, durability="durable", channel="dom_text", step=step, exact_text=exact_ln)
+            return
 
 
 def _distill_room_clues(memory: dict[str, Any], text: str, step: int) -> None:
@@ -293,8 +320,8 @@ def _distill_room_clues(memory: dict[str, Any], text: str, step: int) -> None:
             step=step,
             exact_text=m_yr.group(0),
         )
-    if "quy chế bảo quản" in text.casefold() and ("năm" in text.casefold() or "bao gói" in text.casefold()):
-        rule_lines = [ln.strip() for ln in text.splitlines() if "năm" in ln.casefold() or "túi" in ln.casefold() or "hộp" in ln.casefold() or "bìa" in ln.casefold()]
+    if "quy chế" in text.casefold() and any(w in text.casefold() for w in ("bảo quản", "bao gói", "ngăn tủ")):
+        rule_lines = [ln.strip() for ln in text.splitlines() if any(w in ln.casefold() for w in ("năm", "túi", "hộp", "bìa", "ngăn", "gói"))]
         if rule_lines:
             first_exact = rule_lines[0]
             _put_verified(
@@ -309,10 +336,40 @@ def _distill_room_clues(memory: dict[str, Any], text: str, step: int) -> None:
 
 
 # ============================================================================ Bước 3.2 — Nhóm A (mã tem)
-_LOCKED_MARKERS = ("đang khóa", "đang khoá", "chưa mở", "chưa bật được chốt", "mở khóa thất bại", "mở khoá thất bại")
-# Chữ tự do trên trang chỉ được tính khi nói rõ về ổ khóa; dòng trạng thái (role="status") được tin hơn.
-_UNLOCKED_TEXT_MARKERS = ("đã mở khóa", "đã mở khoá", "mở khóa thành công", "mở khoá thành công")
+_LOCKED_STATUS_MARKERS = ("đang khóa", "đang khoá", "chưa mở", "chưa bật được chốt", "mở khóa thất bại", "mở khoá thất bại", "sai mã")
+_LOCKED_TEXT_MARKERS = ("chưa bật được chốt", "mở khóa thất bại", "mở khoá thất bại", "chưa mở khóa", "chưa mở khoá", "ổ khóa đang khóa", "ổ khoá đang khoá", "hộp khóa đang khóa", "hộp khoá đang khoá")
+# Chữ tự do trên trang chỉ được tính khi nói rõ về ổ khóa/chốt; dòng trạng thái (role="status") được tin hơn khi không kèm từ cận cảnh/đọc sách.
+_UNLOCKED_TEXT_MARKERS = (
+    "đã mở khóa",
+    "đã mở khoá",
+    "mở khóa thành công",
+    "mở khoá thành công",
+    "bật chốt thành công",
+    "mở chốt thành công",
+    "chốt đã bật",
+    "hộp khóa đã mở",
+    "hộp khoá đã mở",
+    "ổ khóa đã mở",
+    "ổ khoá đã mở",
+)
 _UNLOCKED_STATUS_MARKERS = _UNLOCKED_TEXT_MARKERS + ("đã mở thành công", "đã mở")
+_NON_LOCK_OPEN_STATUS = ("cận cảnh", "xem ảnh", "gáy sách", "bìa sách", "tờ dặn", "ngăn thẻ", "khay ví", "hồ sơ", "quy chế")
+_DOOR_TEXT_LINE_RE = re.compile(r"(?im)^.*\b(?:cửa|cổng)\b[^\n]*$")
+
+
+def _find_stamps(text: str) -> list[str]:
+    direct = [s.upper() for s in _STAMP_RE.findall(text)]
+    if direct:
+        return direct
+    found: list[str] = []
+    for ln in text.splitlines():
+        low = ln.casefold()
+        if not any(h in low for h in _STAMP_LINE_HINTS):
+            continue
+        for tok in _GENERIC_CODE_RE.findall(ln.upper()):
+            if not tok.startswith(_NON_STAMP_PREFIXES):
+                found.append(tok)
+    return found
 
 
 def _rooms_completed(memory: Mapping[str, Any]) -> int:
@@ -354,18 +411,23 @@ def _track_stamp(memory: dict[str, Any], text: str, statuses: list[str], step: i
     if isinstance(watch, Mapping) and watch.get("value") and _rooms_completed(memory) > int(watch.get("rooms_completed") or 0):
         _promote_stamp(memory, str(watch["value"]), channel="room_completed", step=step)
 
-    norm_text = normalize_dom_text(text)
+    text_no_door = _DOOR_TEXT_LINE_RE.sub(" ", text)
+    norm_text = normalize_dom_text(text_no_door)
     norm_status = normalize_dom_text(" \n".join(statuses))
-    locked = any(m in norm_text or m in norm_status for m in _LOCKED_MARKERS)
-    unlocked = (not locked) and (
-        any(m in norm_status for m in _UNLOCKED_STATUS_MARKERS) or any(m in norm_text for m in _UNLOCKED_TEXT_MARKERS)
+    status_locked = any(m in norm_status for m in _LOCKED_STATUS_MARKERS)
+    text_locked = any(m in norm_text for m in _LOCKED_TEXT_MARKERS)
+    status_unlocked = (
+        not status_locked
+        and not any(w in norm_status for w in _NON_LOCK_OPEN_STATUS)
+        and any(m in norm_status for m in _UNLOCKED_STATUS_MARKERS)
     )
-    stamps_text = [s.upper() for s in _STAMP_RE.findall(text)]
+    unlocked = status_unlocked or ((not status_locked and not text_locked) and any(m in norm_text for m in _UNLOCKED_TEXT_MARKERS))
+    stamps_text = _find_stamps(text)
 
     if unlocked:
         # Bằng chứng mở khóa: ưu tiên mã tem nằm ngay trong dòng trạng thái (role="status"), rồi tới chữ trên trang.
         for st in statuses:
-            found = list(dict.fromkeys(s.upper() for s in _STAMP_RE.findall(st)))
+            found = list(dict.fromkeys(_find_stamps(st)))
             if len(found) == 1:
                 # Hạ tầng chỉ soát `exact_text` trên `snapshot["text"]`: nếu mã chỉ có ở dòng trạng thái thì ghi kênh riêng.
                 in_text = found[0] in stamps_text

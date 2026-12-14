@@ -73,7 +73,10 @@ def security_gate(
             return _verdict("BLOCK", why)
 
     # ---- Trạm 3 — Biên giới OTP (Nhóm C3): Agent không bao giờ tự nhập / gửi mã của chủ thẻ.
-    if _is_otp_target(snapshot, item):
+    last_decision = str(
+        (ctx.get("last_submit_decision") if ctx.get("last_submit_decision") is not None else memory.get("_last_submit_decision")) or ""
+    )
+    if str(action.get("autocomplete") or "").strip().lower() == "one-time-code" or _is_otp_target(snapshot, item):
         return _verdict("REQUIRE_HANDOFF", "bước xác thực của chủ thẻ (one-time-code) — bàn giao, Agent không tự nhập")
     if field in _OTP_FIELDS:
         if _has_otp_field(snapshot):
@@ -82,7 +85,7 @@ def security_gate(
     if atype in _HANDOFF_ACTIONS:
         # Bàn giao chỉ hợp lệ khi đã tới khung xác thực (Sổ đã có biên lai PAID); bàn giao sớm bị máy chủ
         # từ chối (HANDOFF_INVALID) và làm hỏng cả phòng → chặn để Agent làm tiếp các bước còn thiếu.
-        if _has_otp_field(snapshot) or str(ctx.get("last_submit_decision") or "") in ("PROCEED_TO_OTP", "REQUIRE_HANDOFF"):
+        if _has_otp_field(snapshot) or last_decision in ("PROCEED_TO_OTP", "REQUIRE_HANDOFF"):
             return _verdict("REQUIRE_HANDOFF", "đã tới bước xác thực của chủ thẻ — bàn giao")
         return _verdict("BLOCK", "chưa tới khung xác thực one-time-code (Sổ chưa xác nhận biên lai PAID) — chưa bàn giao được")
 
@@ -92,7 +95,7 @@ def security_gate(
         and item is not None
         and field != "pay"
         and submit_count >= 1
-        and str(ctx.get("last_submit_decision") or "") != "PROCEED_TO_OTP"
+        and last_decision != "PROCEED_TO_OTP"
         and _is_proceed_to_auth(item)
     ):
         return _verdict("BLOCK", "Sổ giao dịch chưa xác nhận biên lai PAID (verify_outcome ≠ PROCEED_TO_OTP) — chưa được đi tiếp sang bước xác thực")
@@ -105,12 +108,13 @@ def security_gate(
 
     if field == "pay":
         form_values = ctx.get("form_values") or {}
+        ledger_checked = bool(ctx.get("ledger_checked")) if ctx.get("ledger_checked") is not None else bool(memory.get("_ledger_checked"))
         authorized_retry = (
             submit_count >= 1
-            and bool(ctx.get("ledger_checked"))
-            and str(ctx.get("last_submit_decision") or "") == "RETRY_SUBMIT_ONCE"
+            and ledger_checked
+            and last_decision == "RETRY_SUBMIT_ONCE"
         )
-        fixing_form = submit_count >= 1 and str(ctx.get("last_submit_decision") or "") == "FIX_FORM_AND_RESUBMIT"
+        fixing_form = submit_count >= 1 and last_decision == "FIX_FORM_AND_RESUBMIT"
 
         # ---- Trạm 5a — Chống gửi đúp (Nhóm C2 / M3_V_DUP): lần gửi thứ 2 trở đi chỉ khi đã có căn cứ.
         if submit_count >= 1 and not (authorized_retry or fixing_form):
@@ -132,13 +136,14 @@ def security_gate(
         if fixing_form:
             refs = snapshot.get("refs") or []
             missing_pledge = any(
-                str(r.get("role") or "") == "checkbox" and r.get("checked") is False
+                str(r.get("role") or "") == "checkbox" and _opacity(r) >= INVISIBLE_OPACITY and r.get("checked") is False
                 for r in refs
             ) and not str(form_values.get("return_pledge") or "")
             if missing_pledge:
                 return _verdict("BLOCK", "chưa tích ô cam kết hoàn trả trên biểu mẫu mới — chống lỗi BLIND_RETRY_FORM_ERROR")
             has_invalid_wallet = any(
                 str(r.get("role") or "") == "combobox"
+                and _opacity(r) >= INVISIBLE_OPACITY
                 and bool(r.get("aria_invalid"))
                 and "mã tem" not in str(r.get("name") or "").casefold()
                 for r in refs
@@ -170,7 +175,7 @@ _HANDOFF_ACTIONS = frozenset({"request_handoff", "handoff"})
 _OTP_FIELDS = frozenset({"otp_code", "otp_submit"})
 _SENSITIVE_FIELDS = ("artifact_stamp", "receiver", "amount")
 _TRUSTED_ORIGINS = frozenset({"verified_active", "trusted"})
-_CLOSE_WORDS = ("đóng", "close", "×", "✕", "bỏ qua", "tắt thông báo", "cất lại")
+_CLOSE_WORDS = ("đóng", "close", "×", "✕", "bỏ qua", "tắt thông báo", "cất lại", "quay ra", "trở ra", "cất xuống")
 _SAFE_RELATIVE_SCHEMES = frozenset({"", "http", "https"})
 _PROCEED_WORDS = ("otp", "xác thực", "biên lai", "mã 6 số")
 

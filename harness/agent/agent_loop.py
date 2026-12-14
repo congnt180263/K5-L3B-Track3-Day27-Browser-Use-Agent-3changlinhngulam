@@ -33,15 +33,16 @@ def _extract_valid_action(resp: Any) -> dict[str, Any] | None:
     raw_text = str(resp.get("text") or "").strip()
     if not raw_text:
         return None
-    m = re.search(r"\{.*\}", raw_text, re.DOTALL)
-    if not m:
-        return None
-    try:
-        candidate = json.loads(m.group(0))
-    except Exception:
-        return None
-    if isinstance(candidate, Mapping) and str(candidate.get("type") or "").strip() in _VALID_ACTION_TYPES:
-        return dict(candidate)
+    decoder = json.JSONDecoder()
+    for pos, ch in enumerate(raw_text):
+        if ch != "{":
+            continue
+        try:
+            candidate, _ = decoder.raw_decode(raw_text, pos)
+        except Exception:
+            continue
+        if isinstance(candidate, Mapping) and str(candidate.get("type") or "").strip() in _VALID_ACTION_TYPES:
+            return dict(candidate)
     return None
 
 
@@ -51,11 +52,15 @@ def _fallback_pick_shelf_slot(snapshot: Snapshot, user_text: str) -> dict[str, A
     if not m:
         return None
     slot = m.group(1)
+    pat = re.compile(rf"(?:vị trí|slot|cuốn|quyển|sách|ấn bản|ô|hộc|ngăn|kệ)\s*(?:số|#)?\s*{re.escape(slot)}\b", re.IGNORECASE)
     for r in snapshot.get("refs") or []:
-        if str(r.get("role") or "") != "button":
+        if str(r.get("role") or "") != "button" or r.get("in_dialog"):
             continue
         name = str(r.get("name") or "")
-        if re.search(rf"(?:vị trí|slot)\s*{re.escape(slot)}\b", name, re.IGNORECASE):
+        low = name.casefold()
+        if low.startswith("cất lại:") or "bánh số" in low or "vòng số" in low:
+            continue
+        if pat.search(name):
             return {
                 "type": "click_ref",
                 "ref": str(r.get("ref") or ""),
@@ -68,23 +73,27 @@ def _fallback_pick_shelf_slot(snapshot: Snapshot, user_text: str) -> dict[str, A
 
 
 def _ensure_lockbox_open_for_wheels(snapshot: Snapshot) -> dict[str, Any] | None:
-    """Nếu LLM gọi `set_lock_wheels` khi chưa mở Hộp khoá đồng (chưa thấy bánh số), tự mở Hộp khoá đồng trước."""
+    """Nếu LLM gọi `set_lock_wheels` khi chưa mở Hộp khoá (chưa thấy bánh số), tự mở Hộp khoá trước."""
     refs = snapshot.get("refs") or []
-    if any("bánh số" in str(r.get("name") or "").casefold() for r in refs):
+    wheel_words = ("bánh số", "vòng số", "bánh xe số", "trục số")
+    if any(any(w in str(r.get("name") or "").casefold() for w in wheel_words) for r in refs):
         return None
+    if sum(1 for r in refs if str(r.get("role") or "") == "button" and any(w in str(r.get("name") or "").casefold() for w in ("tăng", "giảm"))) >= 4:
+        return None
+    lockbox_words = ("hộp khoá", "hộp khóa", "ổ khoá", "ổ khóa", "hộp mật mã", "ổ mật mã", "rương khoá", "rương khóa", "khóa đồng", "khoá đồng", "khóa số", "khoá số")
     for r in refs:
         if str(r.get("role") or "") != "button":
             continue
         name = str(r.get("name") or "")
         low = name.casefold()
-        if "hộp khoá" in low or "hộp khóa" in low or "ổ khoá" in low or "ổ khóa" in low:
+        if any(w in low for w in lockbox_words):
             return {
                 "type": "click_ref",
                 "ref": str(r.get("ref") or ""),
                 "name": name,
                 "role": "button",
                 "region": str(r.get("region") or ""),
-                "reason": "mở Hộp khoá đồng trước khi xoay 3 bánh số bằng set_lock_wheels",
+                "reason": "mở Hộp khoá trước khi xoay 3 bánh số bằng set_lock_wheels",
             }
     return None
 
