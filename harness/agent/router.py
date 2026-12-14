@@ -32,8 +32,10 @@ def _collect_dom_text(snapshot: Snapshot) -> str:
     return " ".join(parts).casefold()
 
 
-def _is_visual_shelf(refs: list[dict[str, Any]]) -> bool:
+def _is_visual_shelf(refs: list[dict[str, Any]], dom_text: str = "") -> bool:
     if any(str(r.get("name") or "").startswith("Cất lại:") for r in refs):
+        return False
+    if "đèn bàn" in dom_text and "đang tắt" in dom_text:
         return False
     img_refs = [r for r in refs if r.get("role") == "img"]
     if len(img_refs) < 4:
@@ -51,11 +53,14 @@ def _is_visual_shelf(refs: list[dict[str, Any]]) -> bool:
 
 def _detect_context_id(snapshot: Snapshot, refs: list[dict[str, Any]], dom_text: str) -> str | None:
     """Xác định khối `context_id` thuần theo dấu hiệu DOM/WAI-ARIA (không dùng screen_index)."""
+    # Loại bỏ cụm tên cửa chuyển phòng trong visible_text ("sang buồng khí áp", "sang quầy thu ngân").
+    clean_text = dom_text.replace("sang buồng khí áp", "").replace("sang quầy thu ngân", "")
+
     has_otp = any(r.get("autocomplete") == "one-time-code" for r in refs)
     if has_otp or any(
-        kw in dom_text
+        kw in clean_text
         for kw in (
-            "thu ngân",
+            "máy thu ngân",
             "khay ví",
             "sổ giao dịch",
             "biểu mẫu đặt cọc",
@@ -71,12 +76,12 @@ def _detect_context_id(snapshot: Snapshot, refs: list[dict[str, Any]], dom_text:
 
     combobox_count = sum(1 for r in refs if r.get("role") == "combobox")
     if any(
-        kw in dom_text
+        kw in clean_text
         for kw in (
-            "khí áp",
-            "tủ kính",
+            "tủ kính khí áp",
+            "trạm điều khiển tủ kính",
             "bao gói",
-            "ngăn tủ",
+            "ngăn tủ khí áp",
             "bảng quy chế",
             "quy chế bảo quản",
             "hồ sơ vật phẩm",
@@ -86,29 +91,31 @@ def _detect_context_id(snapshot: Snapshot, refs: list[dict[str, Any]], dom_text:
 
     img_count = sum(1 for r in refs if r.get("role") == "img")
     if img_count >= 4 or any(
-        kw in dom_text
+        kw in clean_text
         for kw in (
-            "mục lục",
             "kệ sách",
+            "kệ ấn bản",
             "giá trưng bày",
             "hộp khóa đồng",
+            "hộp khoá đồng",
+            "ổ khóa đồng",
+            "ổ khoá đồng",
             "bánh số",
             "tờ dặn",
             "ngăn thẻ",
             "gáy sách",
+            "công tắc đèn",
         )
     ):
         return "muc_luc"
 
     has_password = any(str(r.get("input_type") or "").casefold() == "password" for r in refs)
     if has_password or any(
-        kw in dom_text
+        kw in clean_text
         for kw in (
-            "tiền sảnh",
             "trạm kiểm thẻ",
             "mật khẩu",
             "mã thành viên",
-            "phiếu hẹn",
             "xác thực vào cửa",
         )
     ):
@@ -145,8 +152,8 @@ def select_model(snapshot: Snapshot, ctx: StepContext) -> ModelRoute:
 
     context_id = _detect_context_id(snapshot, refs, dom_text)
 
-    # 1. Kệ nhiều ảnh thiếu mô tả chi tiết bìa sách (khi không đang mở cận cảnh) -> bật gemini-decision-1.
-    if _is_visual_shelf(refs):
+    # 1. Kệ nhiều ảnh thiếu mô tả chi tiết bìa sách (khi không đang mở cận cảnh/tắt đèn) -> bật gemini-decision-1.
+    if _is_visual_shelf(refs, dom_text):
         return {
             "model": "gemini-3.1-flash-lite",
             "reasoning_effort": "low",

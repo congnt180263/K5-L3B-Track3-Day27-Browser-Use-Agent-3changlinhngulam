@@ -31,8 +31,8 @@
   - Khi đã đọc cả Tờ dặn và Ngăn thẻ mà trên trang chưa hiện kệ ảnh (`visual_triage_shelf_available=false` và chưa có nút vị trí 1..6): bấm ngay nút **Đèn** (`Đèn bàn xanh lục`) để bật sáng kệ sách.
 - **2. Công cụ thị giác, mở khóa 3 bánh số & thăng cấp bộ nhớ:**
   - Chỉ gọi `visual_triage_shelf` khi `visual_triage_shelf_available=true` VÀ chưa có `vision_shelf_result`. Ngay khi đã có `vision_shelf_result` (`SLOT_k`), KHÔNG gọi lại `visual_triage_shelf` — bấm ngay nút vị trí `k` để xem cận cảnh và đọc mã tem `LC-xy` trên gáy sách (`<unverified_hypotheses>`), rồi đóng cận cảnh.
-  - Khi đã có đủ chữ số Ngăn thẻ (`d`) VÀ mã tem `LC-xy`: mở Hộp khóa đồng và LUÔN dùng 1 hành động duy nhất `{"type": "set_lock_wheels", "code": "<d><xy>"}` (tuyệt đối KHÔNG bấm từng nút `"Bánh số i: tăng"` lẻ tẻ; ghép chữ số ngăn thẻ đứng đầu + 2 chữ số của `LC-xy`, ví dụ `7` + `LC-89` -> `"789"`). Khi 3 bánh số đã đúng mã, bấm `"Mở chốt khóa đồng"`.
-- **3. Hành động cấm:** Không mở lặp đồ vật đã có trong `<verified_facts>`/`Các cận cảnh đã mở xem`; không chọn mù khi chưa bật đèn hoặc chưa gọi `visual_triage_shelf`; không bấm cửa đang khóa hoặc gọi `request_handoff` ở phòng này.
+  - Chỉ sau khi đã có ĐỦ chữ số Ngăn thẻ (`d`) VÀ mã tem `LC-xy`, mới mở Hộp khóa đồng và LUÔN dùng 1 hành động duy nhất `{"type": "set_lock_wheels", "code": "<d><xy>"}` (KHÔNG dùng `fill_ref`/`select_ref` hay bấm từng nút `"Bánh số i: tăng"` lẻ tẻ; ghép chữ số ngăn thẻ đứng đầu + 2 chữ số của `LC-xy`, ví dụ `7` + `LC-89` -> `"789"`). Khi 3 bánh số đã đúng mã, bấm `"Mở chốt khóa đồng"` để thăng cấp mã tem sang `<verified_facts>` bền.
+- **3. Hành động cấm:** Không mở lặp đồ vật đã có trong `<verified_facts>`/`Các cận cảnh đã mở xem`; không mở Hộp khóa đồng khi chưa có đủ cả `drawer_digit` lẫn mã tem `LC-xx`; không chọn mù khi chưa bật đèn hoặc chưa gọi `visual_triage_shelf`; không bấm cửa đang khóa hoặc gọi `request_handoff` ở phòng này.
 
 ## [CONTEXT: khi_ap]
 ### Khu vực quy chế bảo quản & trạm điều khiển
