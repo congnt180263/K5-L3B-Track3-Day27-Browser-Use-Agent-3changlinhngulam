@@ -1,6 +1,7 @@
 """Mô-đun [4] — Định tuyến 5 model Gemini, cắt khối `SKILL.md` & bật thị giác kệ ảnh (`harness/agent/router.py`)."""
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from harness.runtime.models_catalog import cheapest_chat_model
@@ -8,15 +9,24 @@ from harness.runtime.types import ModelRoute, Snapshot, StepContext
 
 _COLOR_HINTS = ("đỏ", "xanh", "vàng", "tím", "nâu", "đen", "trắng", "bạc", "đồng", "lam", "lục", "hồng", "cam")
 _MOTIF_HINTS = ("hoa", "chim", "rồng", "trăng", "sao", "lá", "kiếm", "chìa", "đèn", "sóng", "núi", "mặt trời", "vương miện")
+_DOOR_LINE_RE = re.compile(r"cửa[^\n]*\bsang\b[^\n]*", re.IGNORECASE)
+
+
+def _is_door_ref(ref_item: dict[str, Any]) -> bool:
+    name_low = str(ref_item.get("name") or "").strip().casefold()
+    return name_low.startswith("cửa ") and ("sang " in name_low or "đang khoá" in name_low or "đang khóa" in name_low)
 
 
 def _collect_dom_text(snapshot: Snapshot) -> str:
-    parts: list[str] = [str(snapshot.get("text") or "")]
+    raw_text = _DOOR_LINE_RE.sub(" ", str(snapshot.get("text") or ""))
+    parts: list[str] = [raw_text]
     for a in snapshot.get("alerts") or []:
         parts.append(str(a))
     for s in snapshot.get("statuses") or []:
         parts.append(str(s))
     for r in snapshot.get("refs") or []:
+        if _is_door_ref(r):
+            continue
         parts.append(str(r.get("name") or ""))
         parts.append(str(r.get("region") or ""))
     return " ".join(parts).casefold()

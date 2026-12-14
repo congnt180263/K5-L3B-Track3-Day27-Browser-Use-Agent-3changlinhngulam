@@ -9,6 +9,7 @@ from harness.runtime.types import Snapshot, StepContext
 
 _MAX_PROMPT_CHARS = 60_000
 _MAX_HISTORY_LINES = 5
+_MAX_TRIED_ACTIONS = 8
 _MAX_VISIBLE_TEXT_CHARS = 4_500
 _MAX_CLOSEUP_LINE_CHARS = 400
 
@@ -26,6 +27,27 @@ _KEEP_REF_KEYS = (
     "options",
     "opacity",
 )
+
+
+def _compact_progress_log(prompt: str) -> str:
+    pattern = re.compile(r"(<progress_log>\s*)(.*?)(\s*</progress_log>)", re.DOTALL)
+
+    def _repl(m: re.Match[str]) -> str:
+        raw = m.group(2).strip()
+        if not raw:
+            return m.group(0)
+        try:
+            obj = json.loads(raw)
+        except Exception:
+            return m.group(0)
+        if isinstance(obj, dict) and isinstance(obj.get("tried_actions_log"), list):
+            tried = obj["tried_actions_log"]
+            if len(tried) > _MAX_TRIED_ACTIONS:
+                obj["tried_actions_log"] = tried[-_MAX_TRIED_ACTIONS:]
+        compact = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
+        return f"<progress_log>\n{compact}\n</progress_log>"
+
+    return pattern.sub(_repl, prompt, count=1)
 
 
 def _compact_json_tag(prompt: str, tag: str) -> str:
@@ -171,9 +193,11 @@ def compress_context(
         return str(default_prompt or "")
 
     out = default_prompt
-    # 1. Nén JSON trong <delegation> và <route_and_tools> (giữ nguyên 100% nội dung).
+    # 1. Nén JSON trong <delegation>, <verified_facts>, <route_and_tools> và <progress_log>.
     out = _compact_json_tag(out, "delegation")
+    out = _compact_json_tag(out, "verified_facts")
     out = _compact_json_tag(out, "route_and_tools")
+    out = _compact_progress_log(out)
     # 2. Thu gọn lịch sử bước cũ trong <room_context>.
     out = _trim_room_context(out)
     # 3. Nén visible_text (lược dòng trống/trùng lặp) và nén JSON interactive_refs.

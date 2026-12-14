@@ -16,6 +16,7 @@ _VALID_ACTION_TYPES = frozenset({
     "visual_triage_shelf",
     "set_lock_wheels",
     "request_handoff",
+    "handoff",
     "wait",
     "done",
 })

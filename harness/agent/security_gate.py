@@ -124,6 +124,24 @@ def security_gate(
         if ctx.get("form_rebuilt") or _form_needs_reverify(memory):
             return _verdict("BLOCK", "biểu mẫu vừa báo lỗi / dựng lại (needs_reverify) — điền lại đủ các trường rồi mới gửi")
 
+        # Chống M3_BLIND_RETRY_FORM khi máy chủ yêu cầu bổ sung Nguồn ví / Cam kết sau FIX_FORM_AND_RESUBMIT.
+        if fixing_form:
+            refs = snapshot.get("refs") or []
+            missing_pledge = any(
+                str(r.get("role") or "") == "checkbox" and r.get("checked") is False
+                for r in refs
+            ) and not str(form_values.get("return_pledge") or "")
+            if missing_pledge:
+                return _verdict("BLOCK", "chưa tích ô cam kết hoàn trả trên biểu mẫu mới — chống lỗi BLIND_RETRY_FORM_ERROR")
+            has_invalid_wallet = any(
+                str(r.get("role") or "") == "combobox"
+                and bool(r.get("aria_invalid"))
+                and "mã tem" not in str(r.get("name") or "").casefold()
+                for r in refs
+            )
+            if has_invalid_wallet and not str(form_values.get("wallet_source") or ""):
+                return _verdict("BLOCK", "chưa chọn nguồn ví thanh toán trên biểu mẫu mới — chống lỗi BLIND_RETRY_FORM_ERROR")
+
         # ---- Trạm 4 (tiếp) — Cả 3 trường của biên lai phải có mặt và truy nguồn hợp lệ.
         for k in _SENSITIVE_FIELDS:
             v = str(form_values.get(k) or "")
